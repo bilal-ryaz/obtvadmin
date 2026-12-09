@@ -235,7 +235,17 @@
           supportContact: '',
           latestVersion: '',
           updateUrl: '',
+          updateUrlArm64: '',
+          updateUrlArmeabi: '',
           updateNotes: '',
+          phoneLatestVersion: '',
+          phoneUpdateUrlArm64: '',
+          phoneUpdateUrlArmeabi: '',
+          phoneUpdateNotes: '',
+          tvLatestVersion: '',
+          tvUpdateUrlArm64: '',
+          tvUpdateUrlArmeabi: '',
+          tvUpdateNotes: '',
           customUserAgent: '',
           m3uProxyUrl: '',
           adminUid: '',
@@ -2491,7 +2501,7 @@
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label class="block text-xs font-medium text-slate-400 mb-1.5">Latest APK Version</label>
+                    <label class="block text-xs font-medium text-slate-400 mb-1.5">Global APK Version (All Devices)</label>
                     <input id="cfg-version" type="text" value="${esc(c.latestVersion || '')}" placeholder="e.g. 1.0.2" class="w-full rounded-lg bg-[#0B0D12] border border-slate-700 px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-[#6C8CFF]" />
                   </div>
                   <div>
@@ -2500,12 +2510,70 @@
                   </div>
                 </div>
                 <div>
-                  <label class="block text-xs font-medium text-slate-400 mb-1.5">APK Update Download URL</label>
+                  <label class="block text-xs font-medium text-slate-400 mb-1.5">Fallback / Universal APK Download URL</label>
                   <input id="cfg-update-url" type="url" value="${esc(c.updateUrl || '')}" placeholder="https://github.com/your-user/your-repo/releases/latest" class="w-full rounded-lg bg-[#0B0D12] border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-[#6C8CFF]" />
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label class="block text-xs font-medium text-slate-400 mb-1.5">arm64-v8a APK URL (64-bit Phones &amp; Newer TVs)</label>
+                    <input id="cfg-update-arm64" type="url" value="${esc(c.updateUrlArm64 || '')}" placeholder="https://.../app-arm64-v8a-release.apk" class="w-full rounded-lg bg-[#0B0D12] border border-slate-700 px-3 py-2 text-xs text-white focus:outline-none focus:border-[#6C8CFF]" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-medium text-slate-400 mb-1.5">armeabi-v7a APK URL (32-bit TV Boxes &amp; Older Phones)</label>
+                    <input id="cfg-update-armeabi" type="url" value="${esc(c.updateUrlArmeabi || '')}" placeholder="https://.../app-armeabi-v7a-release.apk" class="w-full rounded-lg bg-[#0B0D12] border border-slate-700 px-3 py-2 text-xs text-white focus:outline-none focus:border-[#6C8CFF]" />
+                  </div>
                 </div>
                 <div>
                   <label class="block text-xs font-medium text-slate-400 mb-1.5">Update Notes</label>
                   <input id="cfg-update-notes" type="text" value="${esc(c.updateNotes || '')}" placeholder="e.g. Fixes M3U login and improves playback stability" class="w-full rounded-lg bg-[#0B0D12] border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-[#6C8CFF]" />
+                </div>
+                <div class="rounded-xl bg-[#0B0D12]/80 border border-slate-800 p-4 space-y-3">
+                  <div>
+                    <h4 class="text-xs font-semibold text-white">Separate Phone vs TV Releases (Optional)</h4>
+                    <p class="text-[11px] text-slate-400 mt-0.5">
+                      Use these if you release Phone and Android TV updates separately so a Phone release never notifies TV users (and each device auto-picks arm64-v8a or armeabi-v7a).
+                    </p>
+                  </div>
+                  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="rounded-lg border border-slate-800 bg-[#131722]/70 p-3 space-y-2.5">
+                      <div class="text-xs font-semibold text-[#6C8CFF]">Android Phone / Tablet</div>
+                      <div>
+                        <label class="block text-[11px] text-slate-400 mb-1">Phone Latest Version</label>
+                        <input id="cfg-phone-version" type="text" value="${esc(c.phoneLatestVersion || '')}" placeholder="e.g. 1.2.0 (leave blank to use global)" class="w-full rounded-lg bg-[#0B0D12] border border-slate-700 px-2.5 py-1.5 text-xs text-white font-mono focus:outline-none focus:border-[#6C8CFF]" />
+                      </div>
+                      <div>
+                        <label class="block text-[11px] text-slate-400 mb-1">Phone arm64-v8a APK URL</label>
+                        <input id="cfg-phone-arm64" type="url" value="${esc(c.phoneUpdateUrlArm64 || '')}" placeholder="https://.../phone-arm64-v8a-release.apk" class="w-full rounded-lg bg-[#0B0D12] border border-slate-700 px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-[#6C8CFF]" />
+                      </div>
+                      <div>
+                        <label class="block text-[11px] text-slate-400 mb-1">Phone armeabi-v7a APK URL</label>
+                        <input id="cfg-phone-armeabi" type="url" value="${esc(c.phoneUpdateUrlArmeabi || '')}" placeholder="https://.../phone-armeabi-v7a-release.apk" class="w-full rounded-lg bg-[#0B0D12] border border-slate-700 px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-[#6C8CFF]" />
+                      </div>
+                      <div>
+                        <label class="block text-[11px] text-slate-400 mb-1">Phone Update Notes (Optional)</label>
+                        <input id="cfg-phone-notes" type="text" value="${esc(c.phoneUpdateNotes || '')}" placeholder="Optional phone-specific release notes" class="w-full rounded-lg bg-[#0B0D12] border border-slate-700 px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-[#6C8CFF]" />
+                      </div>
+                    </div>
+                    <div class="rounded-lg border border-slate-800 bg-[#131722]/70 p-3 space-y-2.5">
+                      <div class="text-xs font-semibold text-emerald-400">Android TV / TV Box</div>
+                      <div>
+                        <label class="block text-[11px] text-slate-400 mb-1">TV Latest Version</label>
+                        <input id="cfg-tv-version" type="text" value="${esc(c.tvLatestVersion || '')}" placeholder="e.g. 1.1.9 (leave blank to use global)" class="w-full rounded-lg bg-[#0B0D12] border border-slate-700 px-2.5 py-1.5 text-xs text-white font-mono focus:outline-none focus:border-[#6C8CFF]" />
+                      </div>
+                      <div>
+                        <label class="block text-[11px] text-slate-400 mb-1">TV arm64-v8a APK URL</label>
+                        <input id="cfg-tv-arm64" type="url" value="${esc(c.tvUpdateUrlArm64 || '')}" placeholder="https://.../tv-arm64-v8a-release.apk" class="w-full rounded-lg bg-[#0B0D12] border border-slate-700 px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-[#6C8CFF]" />
+                      </div>
+                      <div>
+                        <label class="block text-[11px] text-slate-400 mb-1">TV armeabi-v7a APK URL</label>
+                        <input id="cfg-tv-armeabi" type="url" value="${esc(c.tvUpdateUrlArmeabi || '')}" placeholder="https://.../tv-armeabi-v7a-release.apk" class="w-full rounded-lg bg-[#0B0D12] border border-slate-700 px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-[#6C8CFF]" />
+                      </div>
+                      <div>
+                        <label class="block text-[11px] text-slate-400 mb-1">TV Update Notes (Optional)</label>
+                        <input id="cfg-tv-notes" type="text" value="${esc(c.tvUpdateNotes || '')}" placeholder="Optional TV-specific release notes" class="w-full rounded-lg bg-[#0B0D12] border border-slate-700 px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-[#6C8CFF]" />
+                      </div>
+                    </div>
+                  </div>
                 </div>
                 <div>
                   <label class="block text-xs font-medium text-slate-400 mb-1.5">M3U / Xtream Relay Prefix (Optional)</label>
@@ -3146,7 +3214,7 @@
         if (cfgForm) {
           cfgForm.onsubmit = async (e) => {
             e.preventDefault();
-            const payload = {
+            const basePayload = {
               appName: 'OrbitTV',
               defaultServer: document.getElementById('cfg-server').value.trim(),
               announcement: document.getElementById('cfg-announcement').value.trim(),
@@ -3162,13 +3230,43 @@
               updatedAt: serverTimestamp(),
               updatedBy: state.user.uid,
             };
+            const extendedFields = {
+              updateUrlArm64: document.getElementById('cfg-update-arm64').value.trim(),
+              updateUrlArmeabi: document.getElementById('cfg-update-armeabi').value.trim(),
+              phoneLatestVersion: document.getElementById('cfg-phone-version').value.trim(),
+              phoneUpdateUrlArm64: document.getElementById('cfg-phone-arm64').value.trim(),
+              phoneUpdateUrlArmeabi: document.getElementById('cfg-phone-armeabi').value.trim(),
+              phoneUpdateNotes: document.getElementById('cfg-phone-notes').value.trim(),
+              tvLatestVersion: document.getElementById('cfg-tv-version').value.trim(),
+              tvUpdateUrlArm64: document.getElementById('cfg-tv-arm64').value.trim(),
+              tvUpdateUrlArmeabi: document.getElementById('cfg-tv-armeabi').value.trim(),
+              tvUpdateNotes: document.getElementById('cfg-tv-notes').value.trim(),
+            };
+            const hasExtendedValues = Object.values(extendedFields).some((v) => v.length > 0);
+            const fullPayload = { ...basePayload, ...extendedFields };
             try {
-              await setDoc(doc(db, 'config', 'app'), payload, { merge: true });
-              state.config = { ...state.config, ...payload };
+              await setDoc(doc(db, 'config', 'app'), fullPayload, { merge: true });
+              state.config = { ...state.config, ...fullPayload };
               await writeLog('update_config', 'Updated global remote configuration');
               showToast('Remote configuration saved');
             } catch (err) {
-              showToast(err.message || 'Failed to save config');
+              if (!hasExtendedValues) {
+                try {
+                  await setDoc(doc(db, 'config', 'app'), basePayload, { merge: true });
+                  state.config = { ...state.config, ...basePayload };
+                  await writeLog('update_config', 'Updated global remote configuration');
+                  showToast('Remote configuration saved');
+                  return;
+                } catch (fallbackErr) {
+                  showToast(fallbackErr.message || 'Failed to save config');
+                  return;
+                }
+              }
+              showToast(
+                err && err.message && err.message.toLowerCase().includes('permission')
+                  ? 'Publish updated firestore.rules in Firebase Console to save TV/Phone/ABI update URLs.'
+                  : err.message || 'Failed to save config'
+              );
             }
           };
         }
