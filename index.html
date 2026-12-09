@@ -548,7 +548,12 @@
             else planLabel = `${days} Days`;
           }
         }
-        return { planLabel, expiresAt, panelStatus, isTrial };
+        const rawMaxConn = Number(String(ui.max_connections ?? '').trim());
+        const panelMaxConnections =
+          Number.isFinite(rawMaxConn) && rawMaxConn >= 1
+            ? Math.min(10, Math.floor(rawMaxConn))
+            : null;
+        return { planLabel, expiresAt, panelStatus, isTrial, panelMaxConnections };
       }
 
       async function probeXtreamPanel(rawServer, username, password, proxyUrl) {
@@ -855,6 +860,7 @@
                     value="${esc(existing?.maxDevices ?? 1)}"
                     class="w-full rounded-lg bg-[#0B0D12] border border-slate-700 px-3 py-2 text-sm tabular-nums text-white focus:outline-none focus:border-[#6C8CFF]"
                   />
+                  <p class="mt-1 text-[11px] text-slate-500">Multi-device plans stay logged in; only the oldest device signs out when full.</p>
                 </div>
               </div>
 
@@ -1036,6 +1042,7 @@
                 : null
               : null;
           let extraPanelFields = {};
+          let detectedPanelMax = existing?.panelMaxConnections ?? null;
 
           if (!isManual) {
             const effectiveSrv = srvVal || state.config.defaultServer || '';
@@ -1049,14 +1056,22 @@
               if (probe.ok) {
                 resolvedPlan = probe.planLabel;
                 resolvedExpiry = probe.expiresAt ? Timestamp.fromDate(probe.expiresAt) : null;
+                detectedPanelMax = probe.panelMaxConnections;
                 extraPanelFields = {
                   panelStatus: probe.panelStatus,
                   isTrial: probe.isTrial,
+                  ...(probe.panelMaxConnections ? { panelMaxConnections: probe.panelMaxConnections } : {}),
                   panelSyncedAt: serverTimestamp(),
                 };
               }
             }
           }
+
+          const requestedMax = Math.max(1, Math.min(10, Math.floor(Number(document.getElementById('f-devices').value) || 1)));
+          const finalMaxDevices =
+            !existing && detectedPanelMax && detectedPanelMax > requestedMax
+              ? detectedPanelMax
+              : requestedMax;
 
           const payload = {
             code: cleanCode,
@@ -1069,7 +1084,7 @@
             expiresAt: resolvedExpiry,
             expirySource,
             ...extraPanelFields,
-            maxDevices: Math.max(1, Math.min(10, Math.floor(Number(document.getElementById('f-devices').value) || 1))),
+            maxDevices: finalMaxDevices,
             boundDevices: existing?.boundDevices || [],
             resellerUid: existing ? existing.resellerUid : state.user.uid,
             resellerEmail: existing ? existing.resellerEmail : state.user.email || '',
@@ -1980,6 +1995,7 @@
                           ? 'Suspended'
                           : 'Panel Disabled';
                   const bound = Array.isArray(item.boundDevices) ? item.boundDevices.length : 0;
+                  const effectiveMax = Math.max(item.maxDevices || 1, item.panelMaxConnections || 1);
                   const planTitle =
                     item.planLabel === 'Pending Sync'
                       ? 'Auto (IPTV Panel)'
@@ -2021,10 +2037,10 @@
                         <div class="text-xs tabular-nums text-slate-400">${esc(expiryLine)}</div>
                       </td>
                       <td class="py-3 px-4 tabular-nums text-xs text-slate-300">
-                        ${bound} / ${esc(item.maxDevices || 1)}
+                        ${bound} / ${esc(effectiveMax)}
                         ${
                           bound > 0
-                            ? `<button type="button" data-reset-dev="${esc(item.code)}" class="ml-2 text-[#6C8CFF] hover:underline">Reset</button>`
+                            ? `<button type="button" data-reset-dev="${esc(item.code)}" title="Clear all active devices and sign them out" class="ml-2 text-[#6C8CFF] hover:underline">Reset</button>`
                             : ''
                         }
                       </td>
@@ -2678,7 +2694,7 @@
                   r.planLabel,
                   formatDate(r.expiresAt),
                   effectiveStatus(r),
-                  `${(r.boundDevices || []).length}/${r.maxDevices || 1}`,
+                  `${(r.boundDevices || []).length}/${Math.max(r.maxDevices || 1, r.panelMaxConnections || 1)}`,
                 ]
                   .map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`)
                   .join(',')
@@ -2705,7 +2721,7 @@
           btn.onclick = () => {
             const item = state.activations.find((a) => a.code === btn.dataset.copyMsg);
             if (!item) return;
-            const msg = `OrbitTV Activation\nCustomer: ${item.customerName}\nCode: ${item.code}\nPlan: ${item.planLabel} (Expires ${formatDate(item.expiresAt)})\nDevices: ${item.maxDevices || 1}\n\nOpen OrbitTV and enter your Activation Code to start watching.`;
+            const msg = `OrbitTV Activation\nCustomer: ${item.customerName}\nCode: ${item.code}\nPlan: ${item.planLabel} (Expires ${formatDate(item.expiresAt)})\nDevices: ${Math.max(item.maxDevices || 1, item.panelMaxConnections || 1)}\n\nOpen OrbitTV and enter your Activation Code to start watching.`;
             navigator.clipboard.writeText(msg);
             showToast('Customer invite message copied');
           };
@@ -2730,12 +2746,18 @@
               return;
             }
             try {
+              const nextMax =
+                probe.panelMaxConnections && probe.panelMaxConnections > (item.maxDevices || 1)
+                  ? probe.panelMaxConnections
+                  : item.maxDevices || 1;
               await updateDoc(doc(db, 'activations', code), {
                 planLabel: probe.planLabel,
                 expiresAt: probe.expiresAt ? Timestamp.fromDate(probe.expiresAt) : null,
                 expirySource: 'auto',
                 panelStatus: probe.panelStatus,
                 isTrial: probe.isTrial,
+                ...(probe.panelMaxConnections ? { panelMaxConnections: probe.panelMaxConnections } : {}),
+                maxDevices: nextMax,
                 panelSyncedAt: serverTimestamp(),
                 updatedAt: serverTimestamp(),
               });
