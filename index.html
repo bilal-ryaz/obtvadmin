@@ -807,7 +807,8 @@
 
       function openActivationModal(existing = null) {
         const isEdit = Boolean(existing);
-        const code = existing ? existing.code : generateCode();
+        const originalCode = existing ? String(existing.code || '').trim().toUpperCase() : null;
+        const code = existing ? originalCode : generateCode();
         const initSource = existing?.expirySource === 'manual' ? 'manual' : 'auto';
         const defaultExpiry = existing
           ? formatDate(existing.expiresAt)
@@ -817,7 +818,7 @@
           <div class="w-full max-w-lg rounded-xl bg-[#131722] border border-slate-800 shadow-2xl overflow-hidden">
             <div class="px-6 py-4 border-b border-slate-800 flex items-center justify-between">
               <h2 class="text-base font-semibold text-white">
-                ${isEdit ? `Edit Activation · ${esc(code)}` : 'New Customer Activation'}
+                ${isEdit ? `Edit Activation · ${esc(originalCode)}` : 'New Customer Activation'}
               </h2>
               <button id="m-close" type="button" class="text-slate-400 hover:text-white text-sm px-2 py-1">Close</button>
             </div>
@@ -829,7 +830,6 @@
                     id="f-code"
                     type="text"
                     value="${esc(code)}"
-                    ${isEdit ? 'readonly' : ''}
                     autocapitalize="characters"
                     autocorrect="off"
                     autocomplete="off"
@@ -839,12 +839,24 @@
                     required
                     class="flex-1 rounded-lg bg-[#0B0D12] border border-slate-700 px-3 py-2 text-sm font-mono uppercase text-white focus:outline-none focus:border-[#6C8CFF]"
                   />
-                  ${
-                    isEdit
-                      ? ''
-                      : '<button type="button" id="f-regen" class="px-3 py-2 rounded-lg border border-slate-700 text-xs font-medium text-slate-300 hover:bg-slate-800 whitespace-nowrap">Regenerate</button>'
-                  }
+                  <button type="button" id="f-regen" class="px-3 py-2 rounded-lg border border-slate-700 text-xs font-medium text-slate-300 hover:bg-slate-800 whitespace-nowrap">Regenerate</button>
                 </div>
+                ${
+                  isEdit
+                    ? `<div id="f-code-change-box" class="hidden mt-2 rounded-lg bg-amber-500/10 border border-amber-500/30 p-3 space-y-2">
+                        <div class="flex items-start justify-between gap-2">
+                          <p class="text-[11px] leading-relaxed text-amber-200">
+                            Code will change from <span class="font-mono font-semibold text-white">${esc(originalCode)}</span> to <span id="f-new-code-preview" class="font-mono font-semibold text-white"></span>. The old code will stop working immediately after saving.
+                          </p>
+                          <button type="button" id="f-code-revert" class="text-[11px] font-medium text-amber-300 hover:text-amber-100 underline whitespace-nowrap">Restore</button>
+                        </div>
+                        <label class="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer select-none">
+                          <input id="f-reset-devices" type="checkbox" checked class="rounded border-slate-600 bg-[#0B0D12] text-[#6C8CFF] focus:ring-[#6C8CFF]" />
+                          Clear bound devices on the new code
+                        </label>
+                      </div>`
+                    : ''
+                }
               </div>
 
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -989,11 +1001,46 @@
         document.getElementById('m-close').onclick = closeModal;
         document.getElementById('m-cancel').onclick = closeModal;
         const codeInput = document.getElementById('f-code');
-        if (!isEdit) attachSeparatedInput(codeInput, 4, 12, '-');
+        attachSeparatedInput(codeInput, 4, 12, '-');
+        const codeChangeBox = document.getElementById('f-code-change-box');
+        const newCodePreview = document.getElementById('f-new-code-preview');
+        const resetDevicesChk = document.getElementById('f-reset-devices');
+        const revertCodeBtn = document.getElementById('f-code-revert');
+
+        function generateUniqueCode(excludeCode = null) {
+          const taken = new Set(
+            state.activations.map((a) => String(a.code || '').trim().toUpperCase())
+          );
+          if (excludeCode) taken.add(excludeCode);
+          let next = generateCode();
+          for (let i = 0; i < 12 && taken.has(next); i += 1) {
+            next = generateCode();
+          }
+          return next;
+        }
+
+        function syncCodeChangeNotice() {
+          if (!isEdit || !codeChangeBox) return;
+          const cur = codeInput.value.trim().toUpperCase();
+          const changed = cur !== originalCode;
+          codeChangeBox.classList.toggle('hidden', !changed);
+          if (changed && newCodePreview) {
+            newCodePreview.textContent = cur || '—';
+          }
+        }
+
+        codeInput.addEventListener('input', syncCodeChangeNotice);
         const regenBtn = document.getElementById('f-regen');
         if (regenBtn) {
           regenBtn.onclick = () => {
-            codeInput.value = generateCode();
+            codeInput.value = generateUniqueCode(codeInput.value.trim().toUpperCase());
+            syncCodeChangeNotice();
+          };
+        }
+        if (revertCodeBtn) {
+          revertCodeBtn.onclick = () => {
+            codeInput.value = originalCode;
+            syncCodeChangeNotice();
           };
         }
 
@@ -1031,6 +1078,13 @@
           saveBtn.textContent = 'Saving…';
 
           const cleanCode = document.getElementById('f-code').value.trim().toUpperCase();
+          if (!/^[A-Z0-9_-]{3,32}$/.test(cleanCode)) {
+            showToast('Enter a valid activation code (3–32 letters, numbers, or dashes).');
+            saveBtn.disabled = false;
+            saveBtn.textContent = isEdit ? 'Save Changes' : 'Create Activation';
+            return;
+          }
+          const codeChanged = isEdit && cleanCode !== originalCode;
           const expirySource = sourceSel.value === 'manual' ? 'manual' : 'auto';
           const isManual = expirySource === 'manual';
           const expRaw = expInput.value;
@@ -1104,9 +1158,66 @@
 
           try {
             if (isEdit) {
-              await updateDoc(doc(db, 'activations', cleanCode), payload);
-              await writeLog('update_activation', `Updated activation for ${payload.customerName}`, cleanCode);
-              showToast(`Updated ${cleanCode}`);
+              if (codeChanged) {
+                const resetDevices = Boolean(resetDevicesChk && resetDevicesChk.checked);
+                await runTransaction(db, async (tx) => {
+                  const oldRef = doc(db, 'activations', originalCode);
+                  const newRef = doc(db, 'activations', cleanCode);
+                  const [oldSnap, newSnap] = await Promise.all([
+                    tx.get(oldRef),
+                    tx.get(newRef),
+                  ]);
+                  if (!oldSnap.exists()) {
+                    throw new Error(`Original code ${originalCode} was not found. Refresh and try again.`);
+                  }
+                  if (newSnap.exists()) {
+                    throw new Error(`Code ${cleanCode} already exists. Regenerate and try again.`);
+                  }
+                  const oldData = oldSnap.data() || {};
+                  const preservedBounds = resetDevices
+                    ? []
+                    : Array.isArray(oldData.boundDevices)
+                      ? oldData.boundDevices
+                      : existing?.boundDevices || [];
+                  const migrated = {
+                    ...payload,
+                    code: cleanCode,
+                    status: oldData.status || payload.status || 'active',
+                    boundDevices: preservedBounds,
+                    resellerUid: oldData.resellerUid || payload.resellerUid,
+                    resellerEmail: oldData.resellerEmail || payload.resellerEmail,
+                    createdAt: oldData.createdAt || serverTimestamp(),
+                    updatedAt: serverTimestamp(),
+                  };
+                  if (!extraPanelFields.panelSyncedAt && oldData.panelSyncedAt) {
+                    migrated.panelSyncedAt = oldData.panelSyncedAt;
+                  }
+                  if (extraPanelFields.panelStatus === undefined && oldData.panelStatus !== undefined) {
+                    migrated.panelStatus = oldData.panelStatus;
+                  }
+                  if (extraPanelFields.isTrial === undefined && oldData.isTrial !== undefined) {
+                    migrated.isTrial = oldData.isTrial;
+                  }
+                  if (extraPanelFields.panelMaxConnections === undefined && oldData.panelMaxConnections !== undefined) {
+                    migrated.panelMaxConnections = oldData.panelMaxConnections;
+                  }
+                  if (!resetDevices && oldData.lastSeenAt) {
+                    migrated.lastSeenAt = oldData.lastSeenAt;
+                  }
+                  tx.set(newRef, migrated);
+                  tx.delete(oldRef);
+                });
+                await writeLog(
+                  'regenerate_activation',
+                  `Changed code ${originalCode} → ${cleanCode} for ${payload.customerName}${resetDevicesChk?.checked ? ' (devices reset)' : ''}`,
+                  cleanCode
+                );
+                showToast(`Code updated: ${originalCode} → ${cleanCode}`);
+              } else {
+                await updateDoc(doc(db, 'activations', cleanCode), payload);
+                await writeLog('update_activation', `Updated activation for ${payload.customerName}`, cleanCode);
+                showToast(`Updated ${cleanCode}`);
+              }
             } else {
               if (!payload.server && !state.config.defaultServer) {
                 throw new Error('Provide a Server URL or set a global Default Server in App Config.');
@@ -1147,7 +1258,11 @@
             closeModal();
             await loadData();
           } catch (err) {
-            showToast(err.message || 'Failed to save activation');
+            if (codeChanged && err?.code === 'permission-denied' && state.staff.role !== 'admin') {
+              showToast('Changing a code requires at least 1 credit on reseller accounts (no credit is deducted).');
+            } else {
+              showToast(err.message || 'Failed to save activation');
+            }
             saveBtn.disabled = false;
             saveBtn.textContent = isEdit ? 'Save Changes' : 'Create Activation';
           }
